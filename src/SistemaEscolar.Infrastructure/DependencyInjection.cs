@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -49,6 +50,12 @@ public static class DependencyInjection
         services.AddScoped<IAccountProvisioner, AccountProvisioner>();
         services.AddScoped<IUsuarioService, UsuarioService>();
         services.AddScoped<IPerfilService, PerfilService>();
+
+        // Chaves que protegem o cookie de login e os formulários (antiforgery) ficam no banco, e não dentro do
+        // contêiner: assim um reinício não desloga ninguém nem invalida uma tela aberta.
+        services.AddDataProtection()
+            .SetApplicationName("SistemaEscolar")
+            .PersistKeysToDbContext<ApplicationDbContext>();
 
         services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
         {

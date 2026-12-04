@@ -322,3 +322,55 @@ function initChipSelect(select) {
 }
 
 document.querySelectorAll("select[multiple][data-chip-select]").forEach(initChipSelect);
+
+// Envio automático das telas (salvar a nota ao sair do campo etc.). Nunca falha em silêncio: devolve
+// { ok, dados, erro } e, quando a alteração não foi salva (sessão expirada, sem conexão, erro no servidor), o
+// aviso já foi mostrado na tela.
+let avisoNaoSalvoMostrado = false;
+
+window.avisoNaoSalvo = (mensagem) => {
+  if (avisoNaoSalvoMostrado || !systemFeedbackModalElement || !window.bootstrap) {
+    return;
+  }
+  avisoNaoSalvoMostrado = true;
+  systemFeedbackModalLabel.textContent = "Alteração não salva";
+  systemFeedbackModalMessage.textContent = mensagem;
+  window.bootstrap.Modal.getOrCreateInstance(systemFeedbackModalElement).show();
+  systemFeedbackModalElement.addEventListener("hidden.bs.modal", () => {
+    avisoNaoSalvoMostrado = false;
+  }, { once: true });
+};
+
+window.enviarAutomatico = async (url, formData) => {
+  const falhar = (erro, dados) => {
+    window.avisoNaoSalvo(erro);
+    return { ok: false, erro, dados };
+  };
+
+  let resposta;
+  try {
+    resposta = await fetch(url, {
+      method: "POST",
+      body: formData,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      credentials: "same-origin",
+    });
+  } catch {
+    return falhar("Sem conexão com o sistema: esta alteração NÃO foi salva. Confira a internet e digite de novo.");
+  }
+
+  const ehJson = resposta.headers.get("content-type")?.includes("json");
+  if (!ehJson) {
+    return falhar(resposta.status >= 500
+      ? "O sistema teve um problema e esta alteração NÃO foi salva. Tente de novo em instantes."
+      : "Sua sessão expirou e esta alteração NÃO foi salva. Recarregue a página (F5), entre de novo se o sistema pedir e digite a nota outra vez.");
+  }
+
+  const dados = await resposta.json();
+  if (dados.sessaoExpirada) {
+    return falhar(dados.error, dados);
+  }
+  return dados.succeeded === false
+    ? { ok: false, erro: dados.error || "Não foi possível salvar.", dados }
+    : { ok: true, dados };
+};

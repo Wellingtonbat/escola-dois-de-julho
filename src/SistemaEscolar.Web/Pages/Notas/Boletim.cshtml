@@ -263,21 +263,20 @@
                 async function salvar() {
                     const formData = new FormData(form);
                     try {
-                        const resposta = await fetch(form.action || window.location.pathname + "?handler=Salvar", {
-                            method: "POST",
-                            body: formData,
-                            headers: { "X-Requested-With": "XMLHttpRequest" },
-                        });
-                        const dados = await resposta.json();
-
-                        if (!dados.succeeded) {
+                        // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
+                        const resultado = await window.enviarAutomatico(form.action || window.location.pathname + "?handler=Salvar", formData);
+                        const campos = form.querySelectorAll("input:not([type=hidden])");
+                        if (!resultado.ok) {
+                            campos.forEach((c) => c.classList.add("campo-nao-salvo"));
                             if (erroEl) {
-                                erroEl.textContent = dados.error || "Não foi possível salvar a nota.";
+                                erroEl.textContent = resultado.erro;
                                 erroEl.hidden = false;
                             }
                             return;
                         }
 
+                        const dados = resultado.dados;
+                        campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                         if (erroEl) {
                             erroEl.hidden = true;
                         }

@@ -15,7 +15,9 @@ public sealed class AuditableEntitySaveChangesInterceptor : SaveChangesIntercept
     // (permissões de cada perfil, alteradas na tela "Perfis e Permissões").
     private static readonly HashSet<string> TabelasIgnoradas = new(StringComparer.Ordinal)
     {
-        "AspNetUserTokens", "AspNetUserLogins", "AspNetUserClaims"
+        "AspNetUserTokens", "AspNetUserLogins", "AspNetUserClaims",
+        // Chaves de segurança do próprio sistema (login e formulários): controle interno, não alteração de alguém.
+        "DataProtectionKeys"
     };
 
     // Campos técnicos: mudam em toda gravação e não representam uma alteração de negócio.

@@ -144,11 +144,37 @@
                     let savedTagTimeout = null;
                     let agendamentoSalvar = null;
 
+                    const formatar = (n) => n.toFixed(2).replace(".", ",");
+
+                    // A conta aparece enquanto se digita, com as mesmas regras do servidor (NotaCalculo); quando o
+                    // servidor confirma o salvamento, os valores dele substituem estes.
+                    function mostrarCalculo(valores, soma) {
+                        if (valores.length === 0) {
+                            somaEl.textContent = "–";
+                            finalEl.textContent = "–";
+                            statusPill.textContent = "Não lançado";
+                            statusPill.className = "status-pill status-neutral";
+                            return;
+                        }
+                        const rec = soma < 5 ? toNumber(recuperacaoInput.value) : null;
+                        const final = rec !== null ? Math.max(soma, rec) : soma;
+                        somaEl.textContent = formatar(soma);
+                        finalEl.textContent = formatar(final);
+                        if (valores.length < 3) {
+                            statusPill.textContent = "Em andamento";
+                            statusPill.className = "status-pill status-warn";
+                        } else {
+                            statusPill.textContent = final >= 5 ? "Aprovado" : "Reprovado";
+                            statusPill.className = final >= 5 ? "status-pill status-open" : "status-pill status-danger";
+                        }
+                    }
+
                     function atualizarSoma() {
                         const valores = [av1, av2, av3].map((i) => toNumber(i.value)).filter((v) => v !== null);
                         if (valores.length === 0) {
                             recuperacaoInput.disabled = true;
                             recuperacaoInput.value = "";
+                            mostrarCalculo(valores, 0);
                             return;
                         }
                         const soma = valores.reduce((total, v) => total + v, 0);
@@ -157,6 +183,7 @@
                         if (!podeRecuperar) {
                             recuperacaoInput.value = "";
                         }
+                        mostrarCalculo(valores, soma);
                     }
 
                     async function salvar() {
@@ -172,21 +199,22 @@
                         formData.append("__RequestVerificationToken", token);
 
                         try {
-                            const resposta = await fetch("?handler=Salvar", {
-                                method: "POST",
-                                body: formData,
-                                headers: { "X-Requested-With": "XMLHttpRequest" },
-                            });
-                            const dados = await resposta.json();
-
-                            if (!dados.succeeded) {
+                            // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
+                            const resultado = await window.enviarAutomatico("?handler=Salvar", formData);
+                            const campos = [av1, av2, av3, recuperacaoInput];
+                            if (!resultado.ok) {
+                                campos.forEach((c) => c.classList.add("campo-nao-salvo"));
+                                statusPill.textContent = "Não salvo";
+                                statusPill.className = "status-pill status-danger";
                                 if (erroGeral) {
-                                    erroGeral.textContent = dados.error || "Não foi possível salvar a nota.";
+                                    erroGeral.textContent = resultado.erro;
                                     erroGeral.hidden = false;
                                 }
                                 return;
                             }
 
+                            const dados = resultado.dados;
+                            campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                             if (erroGeral) erroGeral.hidden = true;
 
                             if (somaEl) somaEl.textContent = dados.soma;
