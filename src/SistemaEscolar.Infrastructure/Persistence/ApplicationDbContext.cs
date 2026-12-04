@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SistemaEscolar.Domain.Entities;
@@ -5,13 +6,17 @@ using SistemaEscolar.Infrastructure.Identity;
 
 namespace SistemaEscolar.Infrastructure.Persistence;
 
-public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
+// Também guarda as chaves de Data Protection (DataProtectionKeys): sem elas no banco, cada reinício do contêiner
+// (deploy ou o Render acordando o serviço) gera chaves novas, derruba o login de todo mundo e invalida os
+// formulários abertos (HTTP 400 ao enviar).
+public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>, IDataProtectionKeyContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
     }
 
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<Aluno> Alunos => Set<Aluno>();
     public DbSet<Disciplina> Disciplinas => Set<Disciplina>();
     public DbSet<DisciplinaSerie> DisciplinaSeries => Set<DisciplinaSerie>();

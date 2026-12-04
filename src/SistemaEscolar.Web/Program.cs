@@ -20,7 +20,12 @@ builder.Services
         options.Conventions.AllowAnonymousToPage("/AccessDenied");
         options.Conventions.AllowAnonymousToPage("/Error");
     })
-    .AddMvcOptions(options => options.Filters.Add<DbExceptionFilter>());
+    .AddMvcOptions(options =>
+    {
+        options.Filters.Add<DbExceptionFilter>();
+        // Formulário com a proteção vencida: aviso na própria tela em vez da página em branco "HTTP ERROR 400".
+        options.Filters.Add<AntiforgeryFalhaFilter>();
+    });
 builder.Services.AddHealthChecks();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();

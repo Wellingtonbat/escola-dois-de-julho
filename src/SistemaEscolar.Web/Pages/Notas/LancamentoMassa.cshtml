@@ -172,21 +172,20 @@
                         formData.append("__RequestVerificationToken", token);
 
                         try {
-                            const resposta = await fetch("?handler=Salvar", {
-                                method: "POST",
-                                body: formData,
-                                headers: { "X-Requested-With": "XMLHttpRequest" },
-                            });
-                            const dados = await resposta.json();
-
-                            if (!dados.succeeded) {
+                            // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
+                            const resultado = await window.enviarAutomatico("?handler=Salvar", formData);
+                            const campos = [av1, av2, av3, recuperacaoInput];
+                            if (!resultado.ok) {
+                                campos.forEach((c) => c.classList.add("campo-nao-salvo"));
                                 if (erroGeral) {
-                                    erroGeral.textContent = dados.error || "Não foi possível salvar a nota.";
+                                    erroGeral.textContent = resultado.erro;
                                     erroGeral.hidden = false;
                                 }
                                 return;
                             }
 
+                            const dados = resultado.dados;
+                            campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                             if (erroGeral) erroGeral.hidden = true;
 
                             if (somaEl) somaEl.textContent = dados.soma;

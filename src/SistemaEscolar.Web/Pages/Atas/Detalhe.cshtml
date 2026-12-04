@@ -157,12 +157,9 @@
                     Object.entries(campos).forEach(([chave, valor]) => formData.append(chave, valor ?? ""));
                     formData.append("__RequestVerificationToken", token);
 
-                    const resposta = await fetch(`?handler=${handler}`, {
-                        method: "POST",
-                        body: formData,
-                        headers: { "X-Requested-With": "XMLHttpRequest" },
-                    });
-                    return resposta.json();
+                    // Nunca falha em silêncio: se não salvar, o aviso aparece (ver site.js).
+                    const resultado = await window.enviarAutomatico(`?handler=${handler}`, formData);
+                    return resultado.dados ?? { succeeded: false, error: resultado.erro, silencioso: true };
                 }
 
                 document.querySelectorAll("tr[data-linha]").forEach((linha) => {
@@ -179,7 +176,8 @@
                     if (matriculaInput) {
                         matriculaInput.addEventListener("change", () => agendar(async () => {
                             const dados = await postHandler("SalvarMatricula", { ataAlunoId, matriculaPrefeitura: matriculaInput.value });
-                            if (!dados.succeeded) {
+                            matriculaInput.classList.toggle("campo-nao-salvo", !dados.succeeded);
+                            if (!dados.succeeded && !dados.silencioso) {
                                 alert(dados.error || "Não foi possível salvar a matrícula.");
                             }
                         }));
@@ -189,7 +187,10 @@
                         rfSelect.addEventListener("change", async () => {
                             const dados = await postHandler("DefinirRF", { ataAlunoId, rf: rfSelect.value });
                             if (!dados.succeeded) {
-                                alert(dados.error || "Não foi possível salvar o resultado.");
+                                if (!dados.silencioso) {
+                                    alert(dados.error || "Não foi possível salvar o resultado.");
+                                }
+                                rfSelect.classList.add("campo-nao-salvo");
                                 return;
                             }
                             window.location.reload();

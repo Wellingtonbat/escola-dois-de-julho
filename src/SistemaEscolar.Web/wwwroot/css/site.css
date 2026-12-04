@@ -2606,3 +2606,9 @@ table.grade-sheet {
     height: calc(100vh - 90px);
   }
 }
+
+/* Campo cujo salvamento automático falhou: continua vermelho até salvar de novo. */
+.campo-nao-salvo {
+  border-color: #d32f2f !important;
+  background: #fff3f3 !important;
+}
