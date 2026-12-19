@@ -167,10 +167,6 @@ public sealed class LancamentoMassaModel : PageModel
         Guid disciplinaId,
         Guid? professorId,
         Guid periodoLancamentoId,
-        string? avaliacao1,
-        string? avaliacao2,
-        string? avaliacao3,
-        string? recuperacaoParalela,
         CancellationToken cancellationToken)
     {
         if (!CanManageNotas())
@@ -178,44 +174,24 @@ public sealed class LancamentoMassaModel : PageModel
             return new JsonResult(new { succeeded = false, error = "Seu perfil tem acesso somente de consulta às notas." });
         }
 
-        if (!DecimalParsing.TryParseNota(avaliacao1, out var av1)
-            || !DecimalParsing.TryParseNota(avaliacao2, out var av2)
-            || !DecimalParsing.TryParseNota(avaliacao3, out var av3)
-            || !DecimalParsing.TryParseNota(recuperacaoParalela, out var rec))
+        if (!SalvamentoLinha.TryLer(Request.Form, out var enviados, out var originais))
         {
-            return new JsonResult(new { succeeded = false, error = "Formato de nota inválido. Use valores numéricos entre 0 e 10." });
+            return new JsonResult(new { succeeded = false, error = SalvamentoLinha.MensagemFormatoInvalido });
         }
 
-        var escopo = IsProfessorOnly()
-            ? await _professorService.ObterEscopoPorUsuarioAsync(User.Identity?.Name, cancellationToken)
-            : null;
-
-        if (professorId is null && escopo is null)
-        {
-            return new JsonResult(new { succeeded = false, error = "Não há professor atribuído a esta disciplina para a turma do aluno." });
-        }
-
-        var notaExistente = (await _notaService.ListarAsync(null, cancellationToken))
-            .FirstOrDefault(n => n.AlunoId == alunoId && n.DisciplinaId == disciplinaId && n.PeriodoLancamentoId == periodoLancamentoId);
-
-        var request = new NotaCreateRequest(
-            alunoId,
-            disciplinaId,
-            professorId ?? escopo!.ProfessorId,
-            periodoLancamentoId,
-            av1,
-            av2,
-            av3,
-            rec,
-            notaExistente?.IsFinalizada ?? false);
-
-        var resultado = notaExistente is null
-            ? await _notaService.CriarAsync(request, cancellationToken)
-            : await _notaService.AtualizarAsync(notaExistente.Id, request, cancellationToken);
+        var resultado = await _notaService.SalvarLancamentoAsync(
+            new NotaLancamentoRequest(alunoId, disciplinaId, professorId, periodoLancamentoId, enviados, originais),
+            cancellationToken);
 
         if (!resultado.Succeeded)
         {
-            return new JsonResult(new { succeeded = false, error = resultado.ErrorMessage ?? "Não foi possível salvar a nota." });
+            return new JsonResult(new
+            {
+                succeeded = false,
+                error = resultado.ErrorMessage,
+                conflito = resultado.Conflito,
+                valores = resultado.Conflito ? SalvamentoLinha.ValoresParaTela(resultado.Valores) : null,
+            });
         }
 
         var notaAtualizada = (await _notaService.ListarAsync(null, cancellationToken))
@@ -230,6 +206,8 @@ public sealed class LancamentoMassaModel : PageModel
             podeRecuperar = calc.PodeRecuperar,
             statusLabel = calc.StatusLabel,
             statusClass = calc.StatusClass,
+            valores = SalvamentoLinha.ValoresParaTela(resultado.Valores),
+            atualizadoDeOutraTela = resultado.AtualizadoDeOutraTela,
         });
     }
 

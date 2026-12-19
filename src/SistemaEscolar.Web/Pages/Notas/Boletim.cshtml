@@ -118,17 +118,17 @@
                 <div class="avals-grid mb-2">
                     <div>
                         <label class="field-label">1ª Aval.</label>
-                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao1" value="@item.Avaliacao1" data-campo
+                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao1" value="@item.Avaliacao1" data-original="@item.Avaliacao1" data-campo
                                @(somenteLeitura ? "readonly" : null) />
                     </div>
                     <div>
                         <label class="field-label">2ª Aval.</label>
-                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao2" value="@item.Avaliacao2" data-campo
+                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao2" value="@item.Avaliacao2" data-original="@item.Avaliacao2" data-campo
                                @(somenteLeitura ? "readonly" : null) />
                     </div>
                     <div>
                         <label class="field-label">3ª Aval.</label>
-                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao3" value="@item.Avaliacao3" data-campo
+                        <input class="field-input" type="text" inputmode="decimal" name="avaliacao3" value="@item.Avaliacao3" data-original="@item.Avaliacao3" data-campo
                                @(somenteLeitura ? "readonly" : null) />
                     </div>
                 </div>
@@ -137,7 +137,7 @@
                 <div class="rec-row mb-2">
                     <label class="field-label">Recuperação Paralela</label>
                     <input class="field-input" type="text" inputmode="decimal" placeholder="—" name="recuperacaoParalela"
-                           value="@item.RecuperacaoParalela" data-campo data-recuperacao
+                           value="@item.RecuperacaoParalela" data-original="@item.RecuperacaoParalela" data-campo data-recuperacao
                            @(somenteLeitura || !item.PodeRecuperar ? "disabled" : null) />
                     <p class="rec-hint @(item.PodeRecuperar ? "ok" : null)" data-rec-hint>
                         @(item.PodeRecuperar
@@ -262,11 +262,17 @@
 
                 async function salvar() {
                     const formData = new FormData(form);
+                    const campos = form.querySelectorAll("input:not([type=hidden])");
+                    window.notasLinha.anexarOriginais(formData, campos);
                     try {
                         // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
                         const resultado = await window.enviarAutomatico(form.action || window.location.pathname + "?handler=Salvar", formData);
-                        const campos = form.querySelectorAll("input:not([type=hidden])");
                         if (!resultado.ok) {
+                            if (resultado.dados?.conflito) {
+                                window.notasLinha.aplicar(campos, resultado.dados.valores);
+                                atualizarDicaRecuperacao();
+                                window.avisoNaoSalvo(resultado.erro);
+                            }
                             campos.forEach((c) => c.classList.add("campo-nao-salvo"));
                             if (erroEl) {
                                 erroEl.textContent = resultado.erro;
@@ -276,6 +282,7 @@
                         }
 
                         const dados = resultado.dados;
+                        window.notasLinha.aplicar(campos, dados.valores);
                         campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                         if (erroEl) {
                             erroEl.hidden = true;

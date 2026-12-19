@@ -163,6 +163,108 @@ public sealed class NotaServicePermissoesTests
         Assert.False(foraDoEscopo.Succeeded);
     }
 
+    // ----- Notas lançadas por outra pessoa e salvamento com tela antiga -----
+
+    [Fact]
+    public async Task Professor_VeNotaDaSuaTurmaLancadaPorOutraPessoa_MasNaoAsDeOutrasTurmas()
+    {
+        var cenario = Montar(Perfis.Professor);
+        var diretorId = Guid.NewGuid();
+        var lancadaPeloDiretor = cenario.Repositorio.Adicionar(AlunoNoEscopo, PeriodoAbertoId, diretorId);
+        cenario.Repositorio.Adicionar(AlunoForaDoEscopo, PeriodoAbertoId, Guid.NewGuid());
+
+        var visiveis = await cenario.Service.ListarAsync();
+
+        Assert.Equal(new[] { lancadaPeloDiretor.Id }, visiveis.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task TelaAntiga_NaoApagaNotaLancadaEmOutraTela()
+    {
+        var cenario = Montar(Perfis.Professor);
+        // No celular ele lançou a 1ª avaliação (5,0)...
+        var nota = cenario.Repositorio.Adicionar(AlunoNoEscopo, PeriodoAbertoId);
+
+        // ...e no computador, com a página aberta desde antes (campos vazios), digitou só a 2ª.
+        var resultado = await cenario.Service.SalvarLancamentoAsync(new NotaLancamentoRequest(
+            AlunoNoEscopo, DisciplinaDoProfessor, ProfessorLogadoId, PeriodoAbertoId,
+            Enviados: new NotaValores(null, 3m, null, null),
+            Originais: NotaValores.Vazio));
+
+        Assert.True(resultado.Succeeded, resultado.ErrorMessage);
+        Assert.Equal(5m, nota.Avaliacao1);
+        Assert.Equal(3m, nota.Avaliacao2);
+        Assert.True(resultado.AtualizadoDeOutraTela);
+        Assert.Equal(new NotaValores(5m, 3m, null, null), resultado.Valores);
+        Assert.Single(cenario.Repositorio.Notas);
+    }
+
+    [Fact]
+    public async Task MesmoCampoAlteradoEmDuasTelas_NaoSobrescreve_EDevolveOValorGravado()
+    {
+        var cenario = Montar(Perfis.Professor);
+        var nota = cenario.Repositorio.Adicionar(AlunoNoEscopo, PeriodoAbertoId); // AV1 = 5,0 gravada em outra tela
+
+        var resultado = await cenario.Service.SalvarLancamentoAsync(new NotaLancamentoRequest(
+            AlunoNoEscopo, DisciplinaDoProfessor, ProfessorLogadoId, PeriodoAbertoId,
+            Enviados: new NotaValores(2m, null, null, null),
+            Originais: NotaValores.Vazio));
+
+        Assert.False(resultado.Succeeded);
+        Assert.True(resultado.Conflito);
+        Assert.Equal(5m, nota.Avaliacao1);
+        Assert.Equal(5m, resultado.Valores?.Avaliacao1);
+    }
+
+    [Fact]
+    public async Task ApagarUmaNotaDeProposito_Continua_Funcionando()
+    {
+        var cenario = Montar(Perfis.Professor);
+        var nota = cenario.Repositorio.Adicionar(AlunoNoEscopo, PeriodoAbertoId);
+        nota.Avaliacao2 = 3m;
+
+        var resultado = await cenario.Service.SalvarLancamentoAsync(new NotaLancamentoRequest(
+            AlunoNoEscopo, DisciplinaDoProfessor, ProfessorLogadoId, PeriodoAbertoId,
+            Enviados: new NotaValores(5m, null, null, null),
+            Originais: new NotaValores(5m, 3m, null, null)));
+
+        Assert.True(resultado.Succeeded, resultado.ErrorMessage);
+        Assert.Null(nota.Avaliacao2);
+        Assert.False(resultado.AtualizadoDeOutraTela);
+    }
+
+    [Fact]
+    public async Task DiretorCorrigindoNota_MantemOProfessorQueLancou()
+    {
+        var cenario = Montar(Perfis.Diretor);
+        var nota = cenario.Repositorio.Adicionar(AlunoNoEscopo, PeriodoAbertoId);
+
+        var resultado = await cenario.Service.SalvarLancamentoAsync(new NotaLancamentoRequest(
+            AlunoNoEscopo, DisciplinaDoProfessor, ProfessorIdSugerido: Guid.NewGuid(), PeriodoAbertoId,
+            Enviados: new NotaValores(6m, null, null, null),
+            Originais: new NotaValores(5m, null, null, null)));
+
+        Assert.True(resultado.Succeeded, resultado.ErrorMessage);
+        Assert.Equal(6m, nota.Avaliacao1);
+        Assert.Equal(ProfessorLogadoId, nota.ProfessorId);
+    }
+
+    [Theory]
+    [InlineData(null, null, 4.0)]   // ninguém mexeu: fica o do banco (4)
+    [InlineData(4.0, 7.0, 7.0)]     // mudou de 4 para 7, banco ainda 4: grava 7
+    [InlineData(null, 4.0, 4.0)]    // digitou o mesmo valor que já está gravado: sem conflito
+    public void Mesclar_PorCampo(double? originalAv1, double? enviadoAv1, double esperado)
+    {
+        var banco = new NotaValores(4m, null, null, null);
+        var original = new NotaValores((decimal?)originalAv1, null, null, null);
+        var enviado = new NotaValores((decimal?)enviadoAv1, null, null, null);
+
+        var (resultado, conflito) = NotaMesclagem.Mesclar(banco, original, enviado);
+
+        Assert.False(conflito);
+        Assert.Equal((decimal)esperado, resultado!.Avaliacao1);
+    }
+
     // ----- Fakes -----
 
     private sealed class FakeNotaRepository : INotaRepository
@@ -194,7 +296,8 @@ public sealed class NotaServicePermissoesTests
                 .Select(x => new NotaListItemDto(
                     x.Id, x.AlunoId, "Aluno", x.DisciplinaId, "Disciplina", x.ProfessorId, "Professor",
                     x.PeriodoLancamentoId, "Período", 2026, 1, x.Avaliacao1, x.Avaliacao2, x.Avaliacao3,
-                    x.RecuperacaoParalela, x.ResultadoUnidade, x.ResultadoFinalUnidade, x.IsFinalizada))
+                    x.RecuperacaoParalela, x.ResultadoUnidade, x.ResultadoFinalUnidade, x.IsFinalizada,
+                    x.AlunoId == AlunoNoEscopo ? TurmaDoProfessor : TurmaDeOutroProfessor))
                 .ToList();
             return Task.FromResult(itens);
         }
@@ -298,7 +401,8 @@ public sealed class NotaServicePermissoesTests
                 ProfessorLogadoId,
                 new[] { TurmaDoProfessor },
                 new[] { DisciplinaDoProfessor },
-                Array.Empty<Guid>()));
+                Array.Empty<Guid>(),
+                new[] { new ProfessorAtribuicaoParDto(TurmaDoProfessor, DisciplinaDoProfessor) }));
 
         public Task<ProfessorCreateResult> CriarAsync(ProfessorCreateRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<ProfessorListItemDto?> ObterPorIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
