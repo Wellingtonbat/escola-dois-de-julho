@@ -352,7 +352,10 @@ window.enviarAutomatico = async (url, formData) => {
     resposta = await fetch(url, {
       method: "POST",
       body: formData,
-      headers: { "X-Requested-With": "XMLHttpRequest" },
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+        "X-App-Versao": document.querySelector('meta[name="app-versao"]')?.content ?? "",
+      },
       credentials: "same-origin",
     });
   } catch {
@@ -367,6 +370,17 @@ window.enviarAutomatico = async (url, formData) => {
   }
 
   const dados = await resposta.json();
+  if (dados.versaoNova) {
+    // A tela é de uma versão anterior do sistema: avisa e recarrega quando a pessoa fechar o aviso.
+    window.avisoNaoSalvo(dados.error);
+    if (systemFeedbackModalElement && window.bootstrap) {
+      systemFeedbackModalLabel.textContent = "Sistema atualizado";
+      systemFeedbackModalElement.addEventListener("hidden.bs.modal", () => window.location.reload(), { once: true });
+    } else {
+      window.location.reload();
+    }
+    return { ok: false, erro: dados.error, dados };
+  }
   if (dados.sessaoExpirada) {
     return falhar(dados.error, dados);
   }

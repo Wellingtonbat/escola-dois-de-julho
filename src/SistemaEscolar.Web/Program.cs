@@ -25,6 +25,8 @@ builder.Services
         options.Filters.Add<DbExceptionFilter>();
         // Formulário com a proteção vencida: aviso na própria tela em vez da página em branco "HTTP ERROR 400".
         options.Filters.Add<AntiforgeryFalhaFilter>();
+        // Salvamento automático vindo de uma tela aberta antes da versão atual: recusado, com aviso para recarregar.
+        options.Filters.Add<VersaoDaTelaFilter>();
     });
 builder.Services.AddHealthChecks();
 builder.Services.AddHttpContextAccessor();
