@@ -341,10 +341,64 @@ window.avisoNaoSalvo = (mensagem) => {
   }, { once: true });
 };
 
-window.enviarAutomatico = async (url, formData) => {
-  const falhar = (erro, dados) => {
-    window.avisoNaoSalvo(erro);
-    return { ok: false, erro, dados };
+// Salvamentos que falharam por falta de conexão (ou instabilidade do servidor) e que o sistema tenta de novo
+// sozinho: quando a conexão volta (evento "online") e a cada 15 segundos. Enquanto houver algum pendente,
+// o navegador pergunta antes de fechar ou sair da página.
+window.salvamentoPendente = (() => {
+  const pendentes = new Map();
+  let intervalo = null;
+
+  const tentarTodos = () => {
+    if (navigator.onLine === false) return;
+    [...pendentes.values()].forEach((tentar) => tentar());
+  };
+
+  const atualizarIntervalo = () => {
+    if (pendentes.size > 0 && !intervalo) {
+      intervalo = setInterval(tentarTodos, 15000);
+    } else if (pendentes.size === 0 && intervalo) {
+      clearInterval(intervalo);
+      intervalo = null;
+    }
+  };
+
+  window.addEventListener("online", tentarTodos);
+  window.addEventListener("beforeunload", (evento) => {
+    if (pendentes.size > 0) {
+      evento.preventDefault();
+      evento.returnValue = "";
+    }
+  });
+
+  return {
+    marcar(chave, tentar) {
+      pendentes.set(chave, tentar);
+      atualizarIntervalo();
+    },
+    limpar(chave) {
+      pendentes.delete(chave);
+      atualizarIntervalo();
+    },
+    limparTudo() {
+      pendentes.clear();
+      atualizarIntervalo();
+    },
+    quantidade: () => pendentes.size,
+  };
+})();
+
+const mensagemSemConexao =
+  "Sem conexão com o sistema: esta alteração ainda NÃO foi salva. O sistema vai tentar de novo sozinho assim que a conexão voltar. Não feche esta página até a linha mostrar \"Salvo\".";
+const mensagemServidorInstavel =
+  "O sistema teve um problema e esta alteração ainda NÃO foi salva. Ele vai tentar de novo sozinho em instantes. Não feche esta página até a linha mostrar \"Salvo\".";
+
+// opcoes.avisar = false: não mostra o aviso (usado nas novas tentativas automáticas, para não repetir o aviso).
+// resultado.repetir = true: falha passageira (conexão ou servidor), vale tentar de novo com os mesmos dados.
+window.enviarAutomatico = async (url, formData, opcoes = {}) => {
+  const avisar = opcoes.avisar !== false;
+  const falhar = (erro, dados, repetir = false) => {
+    if (avisar) window.avisoNaoSalvo(erro);
+    return { ok: false, erro, dados, repetir };
   };
 
   let resposta;
@@ -359,24 +413,34 @@ window.enviarAutomatico = async (url, formData) => {
       credentials: "same-origin",
     });
   } catch {
-    return falhar("Sem conexão com o sistema: esta alteração NÃO foi salva. Confira a internet e digite de novo.");
+    return falhar(mensagemSemConexao, undefined, true);
   }
 
   const ehJson = resposta.headers.get("content-type")?.includes("json");
   if (!ehJson) {
-    return falhar(resposta.status >= 500
-      ? "O sistema teve um problema e esta alteração NÃO foi salva. Tente de novo em instantes."
-      : "Sua sessão expirou e esta alteração NÃO foi salva. Recarregue a página (F5), entre de novo se o sistema pedir e digite a nota outra vez.");
+    return resposta.status >= 500
+      ? falhar(mensagemServidorInstavel, undefined, true)
+      : falhar("Sua sessão expirou e esta alteração NÃO foi salva. Recarregue a página (F5), entre de novo se o sistema pedir e digite a nota outra vez.");
   }
 
-  const dados = await resposta.json();
+  let dados;
+  try {
+    dados = await resposta.json();
+  } catch {
+    // Resposta cortada no meio (conexão caiu durante o envio).
+    return falhar(mensagemSemConexao, undefined, true);
+  }
   if (dados.versaoNova) {
     // A tela é de uma versão anterior do sistema: avisa e recarrega quando a pessoa fechar o aviso.
     window.avisoNaoSalvo(dados.error);
     if (systemFeedbackModalElement && window.bootstrap) {
       systemFeedbackModalLabel.textContent = "Sistema atualizado";
-      systemFeedbackModalElement.addEventListener("hidden.bs.modal", () => window.location.reload(), { once: true });
+      systemFeedbackModalElement.addEventListener("hidden.bs.modal", () => {
+        window.salvamentoPendente.limparTudo();
+        window.location.reload();
+      }, { once: true });
     } else {
+      window.salvamentoPendente.limparTudo();
       window.location.reload();
     }
     return { ok: false, erro: dados.error, dados };

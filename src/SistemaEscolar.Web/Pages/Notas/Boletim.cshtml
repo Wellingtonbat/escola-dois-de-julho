@@ -260,13 +260,51 @@
                     }
                 }
 
-                async function salvar() {
+                // Um salvamento por disciplina de cada vez; o que for digitado enquanto um envio está a caminho
+                // sai logo depois, já com tudo.
+                let salvando = false;
+                let salvarDeNovo = false;
+                const chavePendente = "boletim:" + (form.querySelector('[name="disciplinaId"]')?.value ?? "");
+
+                async function salvar(ehNovaTentativa = false) {
+                    if (salvando) {
+                        salvarDeNovo = true;
+                        return;
+                    }
+                    salvando = true;
+                    try {
+                        await enviarDisciplina(ehNovaTentativa);
+                    } finally {
+                        salvando = false;
+                        if (salvarDeNovo) {
+                            salvarDeNovo = false;
+                            salvar();
+                        }
+                    }
+                }
+
+                async function enviarDisciplina(ehNovaTentativa) {
                     const formData = new FormData(form);
                     const campos = form.querySelectorAll("input:not([type=hidden])");
                     window.notasLinha.anexarOriginais(formData, campos);
                     try {
                         // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
-                        const resultado = await window.enviarAutomatico(form.action || window.location.pathname + "?handler=Salvar", formData);
+                        const resultado = await window.enviarAutomatico(form.action || window.location.pathname + "?handler=Salvar", formData, { avisar: !ehNovaTentativa });
+                        if (!resultado.ok && resultado.repetir) {
+                            // Sem conexão: fica pendente e o sistema tenta de novo sozinho.
+                            window.salvamentoPendente.marcar(chavePendente, () => salvar(true));
+                            campos.forEach((c) => c.classList.add("campo-nao-salvo"));
+                            if (statusPill) {
+                                statusPill.textContent = "Aguardando conexão";
+                                statusPill.className = "status-pill status-warn";
+                            }
+                            if (erroEl) {
+                                erroEl.textContent = resultado.erro;
+                                erroEl.hidden = false;
+                            }
+                            return;
+                        }
+                        window.salvamentoPendente.limpar(chavePendente);
                         if (!resultado.ok) {
                             if (resultado.dados?.conflito) {
                                 window.notasLinha.aplicar(campos, resultado.dados.valores);
