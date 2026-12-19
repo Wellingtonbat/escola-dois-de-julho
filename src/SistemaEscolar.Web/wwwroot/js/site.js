@@ -374,3 +374,23 @@ window.enviarAutomatico = async (url, formData) => {
     ? { ok: false, erro: dados.error || "Não foi possível salvar.", dados }
     : { ok: true, dados };
 };
+
+// Salvamento automático de uma linha de notas sem apagar o que foi lançado em outra tela.
+// Cada campo guarda em data-original o valor que a tela conhece do servidor; o servidor só grava os campos
+// que a pessoa mudou e recusa (conflito) se algum deles foi alterado em outro lugar nesse meio-tempo.
+window.notasLinha = {
+  anexarOriginais(formData, campos) {
+    formData.append("comparar", "1");
+    campos.forEach((c) => formData.append("original_" + c.name, c.dataset.original ?? ""));
+  },
+  // Coloca nos campos (e nos originais) os valores que estão gravados no servidor.
+  aplicar(campos, valores) {
+    if (!valores) return;
+    campos.forEach((c) => {
+      if (Object.prototype.hasOwnProperty.call(valores, c.name)) {
+        c.value = valores[c.name];
+        c.dataset.original = valores[c.name];
+      }
+    });
+  },
+};

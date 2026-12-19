@@ -23,6 +23,9 @@ internal sealed class NotaServiceStub : INotaService
     public Task<NotaCreateResult> AtualizarAsync(Guid id, NotaCreateRequest request, CancellationToken cancellationToken = default) =>
         Task.FromResult(NotaCreateResult.Fail("not implemented in test stub"));
 
+    public Task<NotaLancamentoResult> SalvarLancamentoAsync(NotaLancamentoRequest request, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new NotaLancamentoResult(false, null, null));
+
     public Task<bool> AlternarFinalizacaoAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
 

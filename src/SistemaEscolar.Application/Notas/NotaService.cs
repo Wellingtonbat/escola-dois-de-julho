@@ -40,7 +40,14 @@ public sealed class NotaService : INotaService
             var escopo = await _professorService.ObterEscopoPorUsuarioAsync(_currentUserService.UserName, cancellationToken);
             if (escopo is not null)
             {
-                notas = notas.Where(x => x.ProfessorId == escopo.ProfessorId).ToList();
+                // O professor enxerga as notas das turmas/disciplinas a que está vinculado, quem quer que as
+                // tenha gravado (ex.: o Diretor corrigiu uma nota, ou outro professor da mesma turma lançou).
+                // Antes o filtro era só "lançadas por ele", e essas notas sumiam da tela dele.
+                var pares = (escopo.Atribuicoes ?? Array.Empty<ProfessorAtribuicaoParDto>()).ToHashSet();
+                notas = notas
+                    .Where(x => x.ProfessorId == escopo.ProfessorId
+                        || (x.TurmaId.HasValue && pares.Contains(new ProfessorAtribuicaoParDto(x.TurmaId.Value, x.DisciplinaId))))
+                    .ToList();
             }
         }
 
@@ -182,6 +189,62 @@ public sealed class NotaService : INotaService
 
         await _notaRepository.UpdateAsync(nota, cancellationToken);
         return NotaCreateResult.Success();
+    }
+
+    public async Task<NotaLancamentoResult> SalvarLancamentoAsync(NotaLancamentoRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!PodeAlterarNotas())
+        {
+            return new NotaLancamentoResult(false, MensagemSomenteConsulta, null);
+        }
+
+        // Procura o lançamento sem o filtro de visibilidade: se existir (lançado por qualquer pessoa), é ele que
+        // se atualiza, em vez de tentar criar um segundo para o mesmo aluno, disciplina e trimestre.
+        var existente = (await _notaRepository.GetAllAsync(new NotaListFilter(null, null, null, null, DisciplinaId: request.DisciplinaId), cancellationToken))
+            .FirstOrDefault(n => n.AlunoId == request.AlunoId && n.PeriodoLancamentoId == request.PeriodoLancamentoId);
+
+        var banco = existente is null
+            ? NotaValores.Vazio
+            : new NotaValores(existente.Avaliacao1, existente.Avaliacao2, existente.Avaliacao3, existente.RecuperacaoParalela);
+
+        var valores = request.Enviados;
+        if (request.Originais is not null)
+        {
+            var (mesclado, conflito) = NotaMesclagem.Mesclar(banco, request.Originais, request.Enviados);
+            if (conflito)
+            {
+                return new NotaLancamentoResult(false, NotaMesclagem.MensagemConflito, banco, Conflito: true);
+            }
+
+            valores = mesclado!;
+        }
+
+        // Ao corrigir uma nota que já existe, ela continua em nome do professor que a lançou (antes a tela
+        // trocava pelo primeiro professor vinculado à turma). O professor "puro" sempre grava em nome próprio.
+        var professorId = existente?.ProfessorId ?? request.ProfessorIdSugerido;
+        if (professorId is null && !AlteracaoRestritaAoEscopo())
+        {
+            return new NotaLancamentoResult(false, "Não há professor atribuído a esta disciplina para a turma do aluno.", null);
+        }
+
+        var criar = new NotaCreateRequest(
+            request.AlunoId,
+            request.DisciplinaId,
+            professorId ?? Guid.Empty,
+            request.PeriodoLancamentoId,
+            valores.Avaliacao1,
+            valores.Avaliacao2,
+            valores.Avaliacao3,
+            valores.RecuperacaoParalela,
+            existente?.IsFinalizada ?? false);
+
+        var resultado = existente is null
+            ? await CriarAsync(criar, cancellationToken)
+            : await AtualizarAsync(existente.Id, criar, cancellationToken);
+
+        return resultado.Succeeded
+            ? new NotaLancamentoResult(true, null, valores, AtualizadoDeOutraTela: valores != request.Enviados)
+            : new NotaLancamentoResult(false, resultado.ErrorMessage ?? "Não foi possível salvar a nota.", null);
     }
 
     public async Task<bool> AlternarFinalizacaoAsync(Guid id, CancellationToken cancellationToken = default)

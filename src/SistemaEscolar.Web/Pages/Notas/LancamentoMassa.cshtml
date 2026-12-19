@@ -83,11 +83,11 @@
                                             <span class="aluno-matricula">Mat. @linha.Matricula</span>
                                         </span>
                                     </td>
-                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao1" value="@linha.Avaliacao1" data-campo @(somenteLeitura ? "readonly" : null) /></td>
-                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao2" value="@linha.Avaliacao2" data-campo @(somenteLeitura ? "readonly" : null) /></td>
-                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao3" value="@linha.Avaliacao3" data-campo @(somenteLeitura ? "readonly" : null) /></td>
+                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao1" value="@linha.Avaliacao1" data-original="@linha.Avaliacao1" data-campo @(somenteLeitura ? "readonly" : null) /></td>
+                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao2" value="@linha.Avaliacao2" data-original="@linha.Avaliacao2" data-campo @(somenteLeitura ? "readonly" : null) /></td>
+                                    <td><input class="cell-input" type="text" inputmode="decimal" name="avaliacao3" value="@linha.Avaliacao3" data-original="@linha.Avaliacao3" data-campo @(somenteLeitura ? "readonly" : null) /></td>
                                     <td><span data-soma>@linha.Soma</span></td>
-                                    <td><input class="cell-input" type="text" inputmode="decimal" name="recuperacaoParalela" value="@linha.RecuperacaoParalela" data-campo data-recuperacao @(somenteLeitura || !linha.PodeRecuperar ? "disabled" : null) /></td>
+                                    <td><input class="cell-input" type="text" inputmode="decimal" name="recuperacaoParalela" value="@linha.RecuperacaoParalela" data-original="@linha.RecuperacaoParalela" data-campo data-recuperacao @(somenteLeitura || !linha.PodeRecuperar ? "disabled" : null) /></td>
                                     <td><span data-final>@linha.ResultadoFinal</span></td>
                                     <td><span class="@linha.StatusClass" data-status-pill>@linha.StatusLabel</span></td>
                                     <td class="col-save">
@@ -197,12 +197,18 @@
                         formData.append("avaliacao3", av3.value);
                         formData.append("recuperacaoParalela", recuperacaoInput.value);
                         formData.append("__RequestVerificationToken", token);
+                        const campos = [av1, av2, av3, recuperacaoInput];
+                        window.notasLinha.anexarOriginais(formData, campos);
 
                         try {
                             // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
                             const resultado = await window.enviarAutomatico("?handler=Salvar", formData);
-                            const campos = [av1, av2, av3, recuperacaoInput];
                             if (!resultado.ok) {
+                                if (resultado.dados?.conflito) {
+                                    window.notasLinha.aplicar(campos, resultado.dados.valores);
+                                    atualizarSoma();
+                                    window.avisoNaoSalvo(resultado.erro);
+                                }
                                 campos.forEach((c) => c.classList.add("campo-nao-salvo"));
                                 statusPill.textContent = "Não salvo";
                                 statusPill.className = "status-pill status-danger";
@@ -214,6 +220,7 @@
                             }
 
                             const dados = resultado.dados;
+                            window.notasLinha.aplicar(campos, dados.valores);
                             campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                             if (erroGeral) erroGeral.hidden = true;
 

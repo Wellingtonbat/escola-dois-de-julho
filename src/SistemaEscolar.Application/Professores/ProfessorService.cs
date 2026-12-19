@@ -297,7 +297,9 @@ public sealed class ProfessorService : IProfessorService
 
         var serieIds = turmasDoProfessor.Select(t => t.SerieId).Distinct().ToList();
 
-        return new ProfessorEscopoDto(professor.Id, turmaIds, disciplinaIds, serieIds);
+        var pares = atribuicoes.Select(a => new ProfessorAtribuicaoParDto(a.TurmaId, a.DisciplinaId)).Distinct().ToList();
+
+        return new ProfessorEscopoDto(professor.Id, turmaIds, disciplinaIds, serieIds, pares);
     }
 
     private async Task<(ProfessorCreateResult Result, string NomeCompleto, string Email, string UsuarioCpf, List<ProfessorAtribuicaoInput> AtribuicoesValidas)> ValidateAsync(

@@ -83,7 +83,12 @@ public sealed class ResultadoAcademicoRepository : IResultadoAcademicoRepository
                 return Array.Empty<ResultadoAcademicoDto>();
             }
 
-            notasAno = notasAno.Where(x => x.ProfessorId == professorId.Value);
+            // Notas das turmas/disciplinas a que ele está vinculado, quem quer que as tenha gravado.
+            var atribuicoes = _context.ProfessorAtribuicoes.AsNoTracking()
+                .Where(pa => !pa.IsDeleted && pa.ProfessorId == professorId.Value);
+            notasAno = notasAno.Where(x => x.ProfessorId == professorId.Value
+                || atribuicoes.Any(pa => pa.DisciplinaId == x.DisciplinaId
+                    && _context.Alunos.Any(a => a.Id == x.AlunoId && a.TurmaId == pa.TurmaId)));
             alunosQuery = alunosQuery.Where(aluno => notasAno.Any(nota => nota.AlunoId == aluno.Id));
         }
 

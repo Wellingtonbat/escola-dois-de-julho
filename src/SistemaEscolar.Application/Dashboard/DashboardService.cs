@@ -131,11 +131,11 @@ public sealed class DashboardService : IDashboardService
             .ToList();
     }
 
-    // Recorte de um professor: lançamentos feitos por ele nas turmas/disciplinas atribuídas a ele — o mesmo
-    // critério usado para contar as notas esperadas desse professor.
+    // Recorte de um professor: lançamentos das turmas/disciplinas atribuídas a ele — o mesmo critério usado
+    // para contar as notas esperadas desse professor. Vale quem quer que tenha gravado a nota (ex.: o Diretor
+    // corrigiu uma nota dele): antes só contavam as gravadas por ele, e essas apareciam como pendentes.
     private static bool EhDoProfessor(NotaListItemDto nota, ProfessorListItemDto professor) =>
-        nota.ProfessorId == professor.Id
-        && professor.Atribuicoes.Any(a => a.TurmaId == nota.TurmaId && a.DisciplinaId == nota.DisciplinaId);
+        professor.Atribuicoes.Any(a => a.TurmaId == nota.TurmaId && a.DisciplinaId == nota.DisciplinaId);
 
     // Professor (sem perfil de gestão) escolhe entre "Minhas turmas" (o próprio ProfessorId) e "Escola inteira"
     // (ProfessorId nulo), que só mostra números agregados. Qualquer outro professor informado no filtro é
