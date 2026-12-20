@@ -287,6 +287,7 @@
                     const formData = new FormData(form);
                     const campos = form.querySelectorAll("input:not([type=hidden])");
                     window.notasLinha.anexarOriginais(formData, campos);
+                    const enviados = window.notasLinha.fotografar(campos);
                     try {
                         // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
                         const resultado = await window.enviarAutomatico(form.action || window.location.pathname + "?handler=Salvar", formData, { avisar: !ehNovaTentativa });
@@ -307,7 +308,7 @@
                         window.salvamentoPendente.limpar(chavePendente);
                         if (!resultado.ok) {
                             if (resultado.dados?.conflito) {
-                                window.notasLinha.aplicar(campos, resultado.dados.valores);
+                                window.notasLinha.aplicar(campos, resultado.dados.valores, enviados);
                                 atualizarDicaRecuperacao();
                                 window.avisoNaoSalvo(resultado.erro);
                             }
@@ -320,10 +321,15 @@
                         }
 
                         const dados = resultado.dados;
-                        window.notasLinha.aplicar(campos, dados.valores);
+                        const manteveDigitado = window.notasLinha.aplicar(campos, dados.valores, enviados);
                         campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                         if (erroEl) {
                             erroEl.hidden = true;
+                        }
+                        if (manteveDigitado) {
+                            // Ainda há algo digitado depois deste envio: o próximo salvamento (já agendado) leva.
+                            atualizarDicaRecuperacao();
+                            return;
                         }
 
                         if (mediaEl) mediaEl.textContent = dados.final;
