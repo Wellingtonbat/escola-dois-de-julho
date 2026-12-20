@@ -222,6 +222,7 @@
                         formData.append("__RequestVerificationToken", token);
                         const campos = [av1, av2, av3, recuperacaoInput];
                         window.notasLinha.anexarOriginais(formData, campos);
+                        const enviados = window.notasLinha.fotografar(campos);
 
                         try {
                             // Nunca falha em silêncio: se não salvar, os campos ficam vermelhos e aparece o aviso.
@@ -241,7 +242,7 @@
                             window.salvamentoPendente.limpar(chavePendente);
                             if (!resultado.ok) {
                                 if (resultado.dados?.conflito) {
-                                    window.notasLinha.aplicar(campos, resultado.dados.valores);
+                                    window.notasLinha.aplicar(campos, resultado.dados.valores, enviados);
                                     atualizarSoma();
                                     window.avisoNaoSalvo(resultado.erro);
                                 }
@@ -256,9 +257,15 @@
                             }
 
                             const dados = resultado.dados;
-                            window.notasLinha.aplicar(campos, dados.valores);
+                            const manteveDigitado = window.notasLinha.aplicar(campos, dados.valores, enviados);
                             campos.forEach((c) => c.classList.remove("campo-nao-salvo"));
                             if (erroGeral) erroGeral.hidden = true;
+                            if (manteveDigitado) {
+                                // Ainda há algo digitado depois deste envio: a conta é a da tela, e o próximo
+                                // salvamento (já agendado) leva esses valores.
+                                atualizarSoma();
+                                return;
+                            }
 
                             if (somaEl) somaEl.textContent = dados.soma;
                             if (finalEl) finalEl.textContent = dados.final;

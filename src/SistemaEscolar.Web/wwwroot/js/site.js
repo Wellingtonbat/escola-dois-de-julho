@@ -461,14 +461,27 @@ window.notasLinha = {
     formData.append("comparar", "1");
     campos.forEach((c) => formData.append("original_" + c.name, c.dataset.original ?? ""));
   },
-  // Coloca nos campos (e nos originais) os valores que estão gravados no servidor.
-  aplicar(campos, valores) {
-    if (!valores) return;
+  // O que cada campo tinha no momento do envio (para não apagar o que for digitado enquanto ele está a caminho).
+  fotografar(campos) {
+    const enviados = {};
+    campos.forEach((c) => { enviados[c.name] = c.value; });
+    return enviados;
+  },
+  // Coloca nos campos (e nos originais) os valores que estão gravados no servidor. Com "enviados", só troca o
+  // que está na tela nos campos que a pessoa não mexeu desde o envio: o que ela digitou nesse meio-tempo
+  // continua lá (e segue no próximo salvamento). Devolve true se algum campo ficou com o valor digitado.
+  aplicar(campos, valores, enviados) {
+    if (!valores) return false;
+    let manteveDigitado = false;
     campos.forEach((c) => {
-      if (Object.prototype.hasOwnProperty.call(valores, c.name)) {
-        c.value = valores[c.name];
-        c.dataset.original = valores[c.name];
+      if (!Object.prototype.hasOwnProperty.call(valores, c.name)) return;
+      c.dataset.original = valores[c.name];
+      if (enviados && Object.prototype.hasOwnProperty.call(enviados, c.name) && c.value !== enviados[c.name]) {
+        manteveDigitado = true;
+        return;
       }
+      c.value = valores[c.name];
     });
+    return manteveDigitado;
   },
 };
